@@ -1,18 +1,11 @@
 ---
 - name: "Check required variables"
   assert:
-    that: "{{ item.name }} is defined"
+    that: "item.name in vars"
     fail_msg: "Missing variable '{{ item.name }}': {{ item.description }}"
   with_items:
     - { name: "service_id",             description: "Id of the service instance that will be deployed." }
 #    - { name: "manifest_file",    description: "Content of Kubernetes manifest file." }
-
-- name: Install required pip modules
-  pip:
-    name:
-      - jsonpatch
-      - kubernetes>12.0.0
-      - PyYAML>3.11
 
 - name: Check if Kubernetes config is available.
   stat:

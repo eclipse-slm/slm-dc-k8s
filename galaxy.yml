@@ -20,7 +20,7 @@ authors:
 
 ### OPTIONAL but strongly recommended
 # A short summary description of the collection
-description: The collection provides playbooks for installing and uninstalling of k8s on target hosts, scaling up and down of worker nodes (see "setup" role) and deploying and undeploying of container-based workloads (see "use" role). The additional "inventory_helper" role helps to create an inventory based on information available in the context of the FabOS Service Lifecycle Management (SLM).
+description: The collection provides playbooks for installing and uninstalling of k8s on target hosts, scaling up and down of worker nodes (see "setup" role) and deploying and undeploying of container-based workloads (see "use" role).
 
 # Either a single license or a list of licenses for content inside of a collection. Ansible Galaxy currently only
 # accepts L(SPDX,https://spdx.org/licenses/) licenses. This key is mutually exclusive with 'license_file'

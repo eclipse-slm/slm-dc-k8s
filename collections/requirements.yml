@@ -1,15 +1,14 @@
 ---
+# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-k8s (SLM: ansible_service/ee/capabilities/k8s).
+# Nothing is installed at job start.
 collections:
-  - name: "https://github.com/eclipse-slm/slm-dc-docker"
-    type: git
-    version: main
-
-  - name: community.hashi_vault
-    version: 3.3.1
-
-# seems like ansible is not using this file
-#  - name: "https://github.com/ansible-collections/kubernetes.core.git"
-#    type: git
-#    version: 2.3.1
-#  - name: kubernetes.core
-#    version: 2.3.1
+  # kubernetes.core: k8s, k8s_info, k8s_cluster_info (deploy / undeploy)
+  - name: kubernetes.core
+  # community.general: modprobe, json_query
+  - name: community.general
+  # ansible.posix: sysctl, mount
+  - name: ansible.posix
+  # role docker
+  - name: community.docker
+  - name: ansible.windows
+  - name: community.windows

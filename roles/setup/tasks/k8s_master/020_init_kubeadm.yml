@@ -11,6 +11,7 @@
     --config {{ kubernetes_kubeadm_kubelet_config_file_path }}
     {{ kubernetes_kubeadm_init_extra_opts }}
   register: kubeadmin_init
+  no_log: true  # the output contains the join command with token
   when: (not kubernetes_init_stat.stat.exists) and (kubernetes_ignore_preflight_errors is not defined)
 
 - name: Initialize Kubernetes master with kubeadm init and ignore_preflight_errors
@@ -20,13 +21,8 @@
     --ignore-preflight-errors={{ kubernetes_ignore_preflight_errors }}
     {{ kubernetes_kubeadm_init_extra_opts }}
   register: kubeadmin_init
+  no_log: true  # the output contains the join command with token
   when: (not kubernetes_init_stat.stat.exists) and (kubernetes_ignore_preflight_errors is defined)
-
-- name: Print the init output to screen.
-  debug:
-    var: kubeadmin_init.stdout
-    verbosity: 2
-  when: not kubernetes_init_stat.stat.exists
 
 - name: Ensure .kube directory exists.
   file:
@@ -40,14 +36,3 @@
     dest: ~/.kube/config
     state: link
     mode: 0644
-
-- name: Read admin.conf to registered variable
-  command: "cat /etc/kubernetes/admin.conf"
-  register: kubeconf_output
-
-- name: Parse registered variable
-  set_fact:
-    recap_kubeconfig: "{{ kubeconf_output.stdout }}"
-  run_once: true
-  delegate_to: localhost
-  delegate_facts: true

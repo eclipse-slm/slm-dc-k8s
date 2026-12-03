@@ -1,63 +1,35 @@
 ---
-- name: "Create inventory with target host(s)"
-  hosts: localhost
-  connection: local
-  gather_facts: no
+# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
+#   The cluster members are in the inventory groups of their member type (k8s_master, k8s_node, haproxy);
+#   the host to remove is additionally in the group 'scale_target'. All hosts are in 'ssh'.
+- name: Gather facts of the cluster members
+  hosts: k8s_master:k8s_node:haproxy
+  gather_facts: true
   tasks:
-    - name: Check that all required variables are available
+    - name: Check the cluster members and the scale target
       ansible.builtin.assert:
         that:
-          - (keycloak_token is defined) and (keycloak_token|length > 0)
-          - (supported_connection_types is defined) and (supported_connection_types|length > 0)
-          - (resource_service_id is defined) and (resource_service_id|length > 0)
-          - (resource_to_add_service_id is defined) and (resource_to_add_service_id|length > 0)
-    - name: (1) Use inventory Helper to setup cluster ansible inventory
-      ansible.builtin.import_role:
-        name: inventory_helper
-      vars:
-        service_name: "{{ resource_service_id }}"
-        extra_groups: []
-    - name: (2) Use inventory Helper to setup target_host ansible inventory
-      ansible.builtin.import_role:
-        name: inventory_helper
-      vars:
-        service_name: "{{ resource_to_add_service_id }}"
-        extra_groups: ["target_host"]
-    - name: List group 'target_host'
-      debug:
-        msg: "{{ groups['target_host'] }}"
+          - groups['scale_target'] | default([]) | length > 0
+          - groups['k8s_master'] | default([]) | length > 0
+        fail_msg: "A scale down job needs the group 'scale_target' and at least one 'k8s_master' host"
+      run_once: true
 
-- name: Converge - Gather facts
-  hosts: all
-  gather_facts: no
-  become: yes
+- name: Converge - Remove the node from the cluster
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
-    - name: Gather Facts
-      ansible.builtin.setup:
-        gather_subset:
-          - min
-          - network
-      register: setup_result
-      until: setup_result.failed != true
-      retries: 10
-
-- name: Converge - Scale Down Host
-  hosts: k8s_master[0]
-  run_once: yes
-  gather_facts: no
-  become: yes
-  tasks:
-    - name: Include K8s - remove_node.yml
-      include_role:
+    - name: Include setup - remove_node
+      ansible.builtin.include_role:
         name: setup
         tasks_from: remove_node.yml
 
 - name: Converge - Uninstall Kubernetes
-  hosts: target_host
-  gather_facts: no
-  become: yes
+  hosts: scale_target
+  gather_facts: false
+  become: true
   tasks:
-    - name: Include K8s - remove_node.yml
-      include_role:
+    - name: Include setup - uninstall
+      ansible.builtin.include_role:
         name: setup
         tasks_from: uninstall.yml
