@@ -22,6 +22,7 @@
     kubernetes_join_command_master: >
       {{ kubernetes_join_command_result.stdout }}
       --ignore-preflight-errors={{ kubernetes_ignore_preflight_errors }}
+      --cri-socket={{ kubernetes_cri_socket }}
       {{ kubernetes_join_command_extra_opts }}
   no_log: true
   when: kubernetes_join_command_result.stdout is defined
@@ -48,6 +49,7 @@
     kubernetes_join_command_node: >
       {{ kubernetes_join_command_result_node.stdout }}
       --ignore-preflight-errors={{ kubernetes_ignore_preflight_errors }}
+      --cri-socket={{ kubernetes_cri_socket }}
       {{ kubernetes_join_command_extra_opts }}
   no_log: true
   when: kubernetes_join_command_result_node.stdout is defined

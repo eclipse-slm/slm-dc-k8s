@@ -16,6 +16,9 @@
   include_tasks: 009_configure_docker.yml
   when: kubernetes_config_kubelet_configuration.cgroupDriver == "systemd"
 
+- name: Configure containerd as container runtime of the kubelet
+  include_tasks: 009_configure_containerd.yml
+
 - name: Ensure required packages installed
   include_tasks: 010_install_dependencies.yml
 
@@ -34,7 +37,11 @@
     enabled: true
 
 - name: Pre-pull kubernetes images
-  shell: kubeadm config images pull
+  command: >
+    kubeadm config images pull
+    --kubernetes-version {{ kubernetes_version_kubeadm }}
+    --image-repository {{ kubernetes_image_repository }}
+    --cri-socket {{ kubernetes_cri_socket }}
   changed_when: false
 
 - name: Check if Kubernetes has already been initialized.
