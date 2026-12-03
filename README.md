@@ -18,11 +18,13 @@ The first host of `k8s_master` initialises the cluster; the first host of `hapro
 
 ### Actions
 
-- **INSTALL** (`install.yml`, role `setup`), on Ubuntu (molecule scenario: Ubuntu 22.04):
+- **INSTALL** (`install.yml`, role `setup`), on Ubuntu only (other distributions fail early with a clear message;
+  molecule scenario: Ubuntu 22.04):
   - masters and workers: Docker with the role `docker`
-    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7, cgroup
-    driver `systemd`), sysctl settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.21 from the apt repository
-    `apt.kubernetes.io`,
+    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7), sysctl
+    settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.24 (`kubernetes_version`) from the apt repository
+    `pkgs.k8s.io`; container runtime is containerd (package `containerd.io` from the Docker role, configured with
+    `SystemdCgroup = true`, which rewrites `/etc/containerd/config.toml` and restarts containerd),
   - `haproxy`: HAProxy as TCP load balancer on port 6443 for the API servers of all masters,
   - first master: `kubeadm init` (control plane endpoint: the HAProxy host), Weave Net as pod network, pods allowed on
     the masters, Kubernetes Dashboard, `krew` and `helm` (v3.10.1); the other masters join as control plane, the
@@ -35,7 +37,7 @@ The first host of `k8s_master` initialises the cluster; the first host of `hapro
   Skipping INSTALL (adding an existing cluster): the action is `skipable`; its config parameters `kubeconfig` (Kube
   Config) and `namespace` (Namespace) are then required and stored as secrets of the cluster.
 - **UNINSTALL** (`uninstall.yml`): `kubeadm reset`, removes the Kubernetes packages, `~/.kube` and `/etc/kubernetes` on
-  masters and workers; removes the HAProxy configuration and stops HAProxy.
+  masters and workers; stops HAProxy and keepalived and removes both packages.
 - **SCALE_UP** (`scaleup.yml`): installs Docker and Kubernetes on the host in `scale_target`, joins it as worker and
   labels it.
 - **SCALE_DOWN** (`scaledown.yml`): cordons, drains and deletes the node of the host in `scale_target` on the first
@@ -59,8 +61,10 @@ UNDEPLOY the connection type `http` of the cluster.
 | DEPLOY, UNDEPLOY | `slm_secrets.refs.kubernetes_cluster` | Secret of the cluster (`resources/<clusterId>`): `kubeconfig` or `kube_conf`, optionally `namespace` |
 | DEPLOY, UNDEPLOY | `slm_secrets.params.kubernetes_kubeconfig`, `slm_secrets.params.kubernetes_namespace` | Alternative to `kubernetes_cluster`; take precedence |
 
-Defaults of the installation (Kubernetes version, CNI, Dashboard, HAProxy port, ...) are in
-`roles/setup/vars/Debian.yml`.
+Defaults of the installation (Kubernetes version, apt repository, CRI socket, CNI, Dashboard, HAProxy port, ...) are
+in `roles/setup/defaults/main.yml` and can be overridden as extra vars. Kubernetes 1.24 is the oldest version on
+`pkgs.k8s.io` and no longer supported upstream; raising `kubernetes_version` may need newer Weave Net and Dashboard
+manifests.
 
 ## Usage with Eclipse SLM
 
