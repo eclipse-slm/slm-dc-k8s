@@ -8,7 +8,7 @@
   register: kubernetes_etc_stat
 
 - name: Kubeadm reset
-  ansible.builtin.shell: "kubeadm reset --force"
+  ansible.builtin.shell: "kubeadm reset --force --cri-socket {{ kubernetes_cri_socket }}"
   register: output_delete
   failed_when:
     - output_delete.rc == 1

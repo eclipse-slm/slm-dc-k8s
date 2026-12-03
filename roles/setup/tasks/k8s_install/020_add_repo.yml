@@ -1,23 +1,43 @@
 ---
 
-- name: Add Kubernetes apt key.
-  apt_key:
-    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
-    state: present
+# apt.kubernetes.io / packages.cloud.google.com were shut down in 2024; an existing entry breaks 'apt update'.
+- name: Remove the legacy Kubernetes apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://apt.kubernetes.io/ kubernetes-xenial main"
+    state: absent
+    update_cache: false
+
+- name: Ensure the apt keyring directory exists
+  ansible.builtin.file:
+    path: "{{ kubernetes_apt_keyring | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Add the Kubernetes apt key (pkgs.k8s.io)
+  ansible.builtin.get_url:
+    url: "{{ kubernetes_apt_key_url }}"
+    dest: "{{ kubernetes_apt_keyring }}"
+    mode: "0644"
+    force: true
   register: add_repository_key
-  ignore_errors: "{{ kubernetes_apt_ignore_key_error }}"
   retries: 10
   delay: "{{ 5 | random + 3 }}"
-  until: add_repository_key.msg is not defined
+  until: add_repository_key is success
 
-- name: Add Kubernetes repository.
-  apt_repository:
-    repo: "{{ kubernetes_apt_repository }}"
-    state: present
+- name: Add the Kubernetes apt repository (pkgs.k8s.io, one repository per minor version)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/kubernetes.list
+    content: "{{ kubernetes_apt_repository }}\n"
+    mode: "0644"
+  register: add_repository
+
+- name: Update the apt cache after changing the Kubernetes repository
+  ansible.builtin.apt:
     update_cache: true
+  when: add_repository is changed or add_repository_key is changed
 
 - name: Add Kubernetes apt preferences file to pin a version.
   template:
     src: install/apt-preferences-kubernetes.j2
     dest: /etc/apt/preferences.d/kubernetes
-    mode: 0644
+    mode: "0644"
