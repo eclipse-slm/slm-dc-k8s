@@ -14,8 +14,17 @@
 
 # TODO: Check if taint exists with something like `kubectl describe nodes`
 # instead of using kubernetes_init_stat.stat.exists check.
+# Kubernetes 1.24 sets the taints 'master' and 'control-plane', newer versions only 'control-plane'
 - name: Allow pods on master node (if configured).
-  command: "kubectl taint nodes --all node-role.kubernetes.io/master-"
+  command: "kubectl taint nodes --all {{ item }}-"
+  loop:
+    - node-role.kubernetes.io/master
+    - node-role.kubernetes.io/control-plane
+  register: taint_result
+  failed_when:
+    - taint_result.rc != 0
+    - "'not found' not in taint_result.stderr"
+  changed_when: taint_result.rc == 0
   when:
     - kubernetes_allow_pods_on_master | bool
     - not kubernetes_init_stat.stat.exists

@@ -7,17 +7,14 @@ kubelet_environment_file_path: /etc/default/kubelet
 ########################################################################################################################
 ### (APT) Package and Version specification
 
-kubernetes_version: '1.21'
+# kubernetes_version: see defaults/main.yml
 kubernetes_packages:
   - name: "kubelet={{ kubernetes_version }}.*"
   - name: "kubectl={{ kubernetes_version }}.*"
   - name: "kubeadm={{ kubernetes_version }}.*"
   - name: "kubernetes-cni"
 
-# Note that xenial repo is used for all Debian derivatives at this time.
-kubernetes_apt_release_channel: main
-kubernetes_apt_repository: "deb https://apt.kubernetes.io/ kubernetes-xenial {{ kubernetes_apt_release_channel }}"
-kubernetes_apt_ignore_key_error: false
+# apt repository: see defaults/main.yml (pkgs.k8s.io)
 
 #kubernetes_yum_arch: '$basearch'
 #kubernetes_yum_base_url: "https://packages.cloud.google.com/yum/repos/kubernetes-el7-{{ kubernetes_yum_arch }}"
@@ -98,6 +95,7 @@ kubernetes_config_cluster_configuration:
 #  networking:
 #    podSubnet: "{{ kubernetes_pod_network.cidr }}"
   kubernetesVersion: "{{ kubernetes_version_kubeadm }}"
+  imageRepository: "{{ kubernetes_image_repository }}"
   clusterName: "{{ kubeadm_config_cluster_initial_name }}"
   controlPlaneEndpoint: "{{ hostvars[groups['haproxy'][0]]['ansible_default_ipv4']['address'] }}:6443"
 #  etcd:
@@ -112,6 +110,8 @@ kubernetes_config_cluster_configuration:
 
 # main INIT config skeleton
 kubernetes_config_init_configuration:
+  nodeRegistration:
+    criSocket: "{{ kubernetes_cri_socket }}"
   localAPIEndpoint:
     advertiseAddress: "{{ kubernetes_apiserver_advertise_address | default(ansible_default_ipv4.address, true) }}"
     bindPort: 6443

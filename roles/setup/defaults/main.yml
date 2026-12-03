@@ -1,4 +1,20 @@
 ---
 # defaults file for setup
 
+# Kubernetes minor version of kubeadm, kubelet and kubectl (apt repository pkgs.k8s.io, one repository per minor version).
+# pkgs.k8s.io hosts v1.24 and newer. Raising the version may need newer manifests for Weave Net and the Dashboard
+# (see vars/Debian.yml) and a newer kubeadm config API (templates/master/kubeadm-kubelet-config.j2: kubeadm.k8s.io/v1beta3).
+kubernetes_version: '1.24'
 
+# Kubernetes >= 1.24 has no dockershim: containerd (package containerd.io, installed by the role 'docker') is the
+# container runtime of the kubelet.
+kubernetes_cri_socket: 'unix:///var/run/containerd/containerd.sock'
+
+# Registry of the control plane images (k8s.gcr.io is frozen)
+kubernetes_image_repository: 'registry.k8s.io'
+
+# apt repository (community-owned pkgs.k8s.io, the legacy apt.kubernetes.io was shut down in 2024)
+kubernetes_apt_base_url: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/"
+kubernetes_apt_key_url: "{{ kubernetes_apt_base_url }}Release.key"
+kubernetes_apt_keyring: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+kubernetes_apt_repository: "deb [signed-by={{ kubernetes_apt_keyring }}] {{ kubernetes_apt_base_url }} /"
