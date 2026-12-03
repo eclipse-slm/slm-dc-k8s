@@ -1,46 +1,27 @@
 ---
-- name: "Create inventory with target host(s)"
-  hosts: localhost
-  connection: local
-  gather_facts: no
-  tasks:
-    - name: Use inventory Helper to setup ansible inventory
-      ansible.builtin.include_role:
-        name: inventory_helper
-
+# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
+#   Cluster members are in the inventory groups of their member type (k8s_master, k8s_node, haproxy) and in 'ssh'.
 - name: Converge - Gather facts
-  hosts: all
-  gather_facts: no
-  become: yes
-  tasks:
-    - name: Gather Facts
-      ansible.builtin.setup:
-        gather_subset:
-          - min
-          - network
-      register: setup_result
-      until: setup_result.failed != true
-      retries: 10
+  hosts: k8s_master:k8s_node:haproxy
+  gather_facts: true
 
-
-# NEEDS TO BE IMPLEMENTED .... used kubeadm leave
-
+# kubeadm reset
 - name: Converge - Kubeadm reset
   hosts: k8s_master:k8s_node
-  gather_facts: yes
-  become: yes
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - uninstall"
-      include_role:
+    - name: "Include setup - uninstall"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: uninstall.yml
 
 - name: Converge - Uninstall haproxy
   hosts: haproxy
-  gather_facts: no
-  become: yes
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - haproxy-uninstall.yml"
-      include_role:
+    - name: "Include setup - haproxy-uninstall"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: haproxy-uninstall.yml

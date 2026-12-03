@@ -14,6 +14,5 @@
 - name: Preload k8s (master) docker images
   command: >
     kubeadm config images pull
-  register: kubeadmin_download
   register: preload_output
   changed_when: preload_output.msg != ""

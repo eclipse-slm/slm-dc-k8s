@@ -1,111 +1,116 @@
 ---
-- name: "Create inventory with target host(s)"
-  hosts: localhost
-  connection: local
-  gather_facts: no
+# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
+#   Cluster members are in the inventory groups of their member type (k8s_master, k8s_node, haproxy) and in 'ssh'.
+#   The first host of k8s_master (request order) initialises the cluster.
+#   Result: the kubeconfig as secret output 'kube_conf' (slm_secret_outputs)
+- name: Gather facts of the cluster members
+  hosts: k8s_master:k8s_node:haproxy
+  gather_facts: true
   tasks:
-    - name: Use inventory Helper to setup ansible inventory
-      ansible.builtin.include_role:
-        name: inventory_helper
+    - name: Check the cluster members
+      ansible.builtin.assert:
+        that:
+          - groups['k8s_master'] | default([]) | length > 0
+          - groups['haproxy'] | default([]) | length > 0
+        fail_msg: "A cluster needs at least one host of the member types 'k8s_master' and 'haproxy'"
+      run_once: true
 
 - name: Converge - Install docker
-  hosts: all:!target_host:!haproxy
-  gather_facts: yes
-  become: yes
+  hosts: k8s_master:k8s_node
+  gather_facts: false
+  become: true
   become_user: root
   tasks:
-    - name: "Include fabos.docker.setup - install"
-      include_role:
-        name: fabos.docker.setup
-        tasks_from: install.yml
+    - name: "Include docker - install"
+      ansible.builtin.include_role:
+        name: docker
 
 - name: Converge - Install haproxy
   hosts: haproxy
-  gather_facts: yes
-  become: yes
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - haproxy"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: haproxy.yml
 
 - name: Converge - Install k8s
   hosts: k8s_master:k8s_node
-  gather_facts: no
-  become: yes
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - install"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: install.yml
 
 - name: Converge - Setup k8s first master
-  hosts: k8s_master[0]
-  gather_facts: no
-  become: yes
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - setup_master"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: setup_master.yml
 
 - name: Converge - Get master join
-  hosts: k8s_master[0]
-  gather_facts: no
-  become: yes
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - get_join"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: get_join.yml
 
 - name: Converge - Join other masters
-  hosts: k8s_master[1:]
-  gather_facts: yes
-  become: yes
+  hosts: "k8s_master:!{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - join_masters"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: join_masters.yml
 
 - name: Converge - Join nodes
   hosts: k8s_node
-  gather_facts: no
-  become: yes
+  gather_facts: false
+  become: true
   tasks:
     - name: "Include setup - join_nodes"
-      include_role:
+      ansible.builtin.include_role:
         name: setup
         tasks_from: join_nodes.yml
 
-
-
 - name: Converge - Node primer
-  hosts: k8s_master[0]
-  gather_facts: no
-  become: yes
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
-    - debug:
-        var: groups
-
-#    - name: "Generate list of nodes to be labeled"
-#      set_fact:
-#        nodes_to_label: "{{ nodes_to_label|d([]) + [item] }}"
-#      loop: "{{ groups['k8s_node'] }}"
-#      when: item not in (groups['target_host'] | default([]))
-
-    - include_role:
+    - name: "Include setup - node_primer"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: node_primer.yml
       vars:
-        nodes_to_label: "{{ groups['k8s_node'] }}"
+        nodes_to_label: "{{ groups['k8s_node'] | default([]) }}"
 
-- name: "Persist data from play"
-  hosts: localhost
-  connection: local
-  gather_facts: no
+- name: Return the kubeconfig as secret output
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
-    - include_role:
-        name: recap_helper
-        tasks_from: persist_vars.yml
+    - name: Read admin.conf of the first master
+      ansible.builtin.slurp:
+        src: /etc/kubernetes/admin.conf
+      register: kubeconf_admin
+      no_log: true
+
+    - name: Return the kubeconfig (stored by the platform in Vault, never in the job data)
+      ansible.builtin.set_stats:
+        data:
+          slm_secret_outputs:
+            kube_conf: "{{ kubeconf_admin.content | b64decode }}"
+      no_log: true

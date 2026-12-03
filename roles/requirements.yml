@@ -1,10 +1,8 @@
 ---
+# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-k8s (SLM: ansible_service/ee/capabilities/k8s).
+# Nothing is installed at job start.
 roles:
-  - src: "git+https://github.com/eclipse-slm/molecule_vsphere"
+  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-docker"
     scm: git
-    version: main
-    name: molecule_vsphere
-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
-    scm: git
-    version: 1.0.0
-    name: inventory_helper
+    version: 1.0.7
+    name: docker

@@ -1,96 +1,68 @@
 ---
-- name: "Create inventory with target host(s)"
-  hosts: localhost
-  connection: local
-  gather_facts: no
+# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
+#   The existing cluster members are in the inventory groups of their member type (k8s_master, k8s_node, haproxy);
+#   the host to add is additionally in the group 'scale_target'. All hosts are in 'ssh'.
+- name: Gather facts of the cluster members
+  hosts: k8s_master:k8s_node:haproxy
+  gather_facts: true
   tasks:
-    - name: Check that all required variables are available
+    - name: Check the cluster members and the scale target
       ansible.builtin.assert:
         that:
-          - (keycloak_token is defined) and (keycloak_token|length > 0)
-          - (supported_connection_types is defined) and (supported_connection_types|length > 0)
-          - (resource_service_id is defined) and (resource_service_id|length > 0)
-          - (resource_to_add_service_id is defined) and (resource_to_add_service_id|length > 0)
-    - name: (1) Use inventory Helper to setup cluster ansible inventory
-      ansible.builtin.import_role:
-        name: inventory_helper
-      vars:
-        service_name: "{{ resource_service_id }}"
-        extra_groups: []
-    - name: (2) Use inventory Helper to setup target_host ansible inventory
-      ansible.builtin.import_role:
-        name: inventory_helper
-      vars:
-        service_name: "{{ resource_to_add_service_id }}"
-        extra_groups: ["target_host", "k8s_node"]
-    - name: List group 'target_host'
-      debug:
-        msg: "{{ groups['target_host'] }}"
-
-- name: Converge - Gather facts
-  hosts: all
-  gather_facts: no
-  become: yes
-  tasks:
-    - name: Gather Facts
-      ansible.builtin.setup:
-        gather_subset:
-          - min
-          - network
-      register: setup_result
-      until: setup_result.failed != true
-      retries: 10
+          - groups['scale_target'] | default([]) | length > 0
+          - groups['k8s_master'] | default([]) | length > 0
+          - groups['haproxy'] | default([]) | length > 0
+        fail_msg: "A scale up job needs the group 'scale_target' and at least one 'k8s_master' and 'haproxy' host"
+      run_once: true
 
 - name: Converge - Install docker
-  hosts: target_host
-  gather_facts: no
-  become: yes
+  hosts: scale_target
+  gather_facts: false
+  become: true
   become_user: root
-  collections:
-    - fabos.docker
   tasks:
-    - include_role:
-        name: fabos.docker.setup
-        tasks_from: install.yml
+    - name: "Include docker - install"
+      ansible.builtin.include_role:
+        name: docker
 
 - name: Converge - Install k8s
-  hosts: target_host
-  gather_facts: no
-  become: yes
+  hosts: scale_target
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - install"
-      include_role:
+    - name: "Include setup - install"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: install.yml
 
 - name: Converge - Get join tokens
-  hosts: k8s_master[0]
-  gather_facts: no
-  become: yes
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - get_join"
-      include_role:
+    - name: "Include setup - get_join"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: get_join.yml
 
 - name: Converge - Join node
-  hosts: target_host
-  gather_facts: yes
-  become: yes
+  hosts: scale_target
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - join_nodes"
-      include_role:
+    - name: "Include setup - join_nodes"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: join_nodes.yml
 
 - name: Converge - Label node
-  hosts: k8s_master[0]
-  gather_facts: yes
-  become: yes
+  hosts: "{{ groups['k8s_master'] | first }}"
+  gather_facts: false
+  become: true
   tasks:
-    - name: "Include fabos.k8s.setup - Label worker nodes"
-      include_role:
+    - name: "Include setup - label worker nodes"
+      ansible.builtin.include_role:
         name: setup
         tasks_from: k8s_master/400_label_nodes.yml
       vars:
-        nodes_to_label: "{{ groups['target_host'] }}"
+        nodes_to_label: "{{ groups['scale_target'] }}"
