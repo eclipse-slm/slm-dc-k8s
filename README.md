@@ -15,3 +15,19 @@ the image `ghcr.io/eclipse-slm/ansible-ee-k8s` (`collections/requirements.yml`, 
 * `deploy.yml` / `undeploy.yml` run on `localhost` and talk to the Kubernetes API. They expect `service_id` and
   `manifest_file` as variables and the cluster access as `slm_secrets.refs.kubernetes_cluster` (keys `kubeconfig` or
   `kube_conf`, optionally `namespace`) or as `slm_secrets.params.kubernetes_kubeconfig` / `kubernetes_namespace`.
+
+## Execution environment
+
+The playbooks of this capability run in their own execution environment image
+`ghcr.io/eclipse-slm/ansible-ee-k8s`, defined in the directory `execution-environment/`:
+
+- `Dockerfile`: starts from the Eclipse SLM base image `ghcr.io/eclipse-slm/ansible-ee-base` (pinned via
+  `ARG BASE_IMAGE`) and installs the files below; nothing is installed at job start.
+- `requirements.txt` (Python packages), `requirements.yml` (collections), `roles.yml` (roles): exactly what the
+  playbooks of this repository need. Keep them in sync with `collections/requirements.yml` and
+  `roles/requirements.yml`.
+
+The image is built by the workflow `.github/workflows/build-execution-environment.yml` (reusable workflow of
+`eclipse-slm/slm`): a tag `X.Y.Z` builds and pushes `ghcr.io/eclipse-slm/ansible-ee-k8s:X.Y.Z`, the branch `main` builds
+`:main`, pull requests only build. The capability definition (`capability.json`) references the image and the git
+`ref` of the playbooks with the same tag, e.g. `ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0` and `1.1.0`.
