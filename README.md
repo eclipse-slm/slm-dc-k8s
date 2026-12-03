@@ -1,17 +1,194 @@
-# Ansible Collection - fabos.k8s
+# Eclipse SLM capability: Kubernetes cluster (kubeadm)
 
-Documentation for the collection.
+This repository is a deployment capability of [Eclipse SLM](https://github.com/eclipse-slm/slm). It sets up a
+highly available Kubernetes cluster with `kubeadm` (several control plane masters behind an HAProxy load balancer),
+scales its workers up and down and deploys / undeploys services on it from Kubernetes manifest files. Instead of
+installing a cluster, an existing Kubernetes cluster can be added by its kubeconfig (the INSTALL action can be skipped).
 
-The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
-repository) and install nothing at job start; the collections, the role `docker` and the Python packages are baked into
-the image `ghcr.io/eclipse-slm/ansible-ee-k8s` (`collections/requirements.yml`, `roles/requirements.yml`):
+### Cluster member types
 
-* Cluster jobs (`install.yml`, `uninstall.yml`, `scaleup.yml`, `scaledown.yml`) target a plain list of resources
-  (`slm.resource_ids`). Each cluster member is in the inventory group of its member type (`k8s_master`, `k8s_node`,
-  `haproxy`) and in `ssh`; the first host of `k8s_master` initialises the cluster. In scale jobs the host to add or
-  remove is additionally in the group `scale_target`; the existing members only are in their member type groups.
-* `install.yml` returns the kubeconfig of the new cluster as secret output `kube_conf` (`slm_secret_outputs`). Join
-  tokens and certificate keys are never logged (`no_log`).
-* `deploy.yml` / `undeploy.yml` run on `localhost` and talk to the Kubernetes API. They expect `service_id` and
-  `manifest_file` as variables and the cluster access as `slm_secrets.refs.kubernetes_cluster` (keys `kubeconfig` or
-  `kube_conf`, optionally `namespace`) or as `slm_secrets.params.kubernetes_kubeconfig` / `kubernetes_namespace`.
+| Member type (inventory group) | Name in the SLM | Minimum number | Scalable |
+|---|---|---|---|
+| `k8s_master` | Control-Plane Master | 3 | no |
+| `k8s_node` | Worker | 1 | yes |
+| `haproxy` | External Proxy | 1 | no |
+
+The first host of `k8s_master` initialises the cluster; the first host of `haproxy` is the control plane endpoint
+(`<its default IPv4 address>:6443`).
+
+### Actions
+
+- **INSTALL** (`install.yml`, role `setup`), on Ubuntu only (other distributions fail early with a clear message;
+  molecule scenario: Ubuntu 22.04):
+  - masters and workers: Docker with the role `docker`
+    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7), sysctl
+    settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.24 (`kubernetes_version`) from the apt repository
+    `pkgs.k8s.io`; container runtime is containerd (package `containerd.io` from the Docker role, configured with
+    `SystemdCgroup = true`, which rewrites `/etc/containerd/config.toml` and restarts containerd),
+  - `haproxy`: HAProxy as TCP load balancer on port 6443 for the API servers of all masters,
+  - first master: `kubeadm init` (control plane endpoint: the HAProxy host), Weave Net as pod network, pods allowed on
+    the masters, Kubernetes Dashboard, `krew` and `helm` (v3.10.1); the other masters join as control plane, the
+    workers as nodes and are labelled `kubernetes.io/role=worker`.
+
+  Join tokens and certificate keys are never logged (`no_log`). Result: the kubeconfig `/etc/kubernetes/admin.conf` of
+  the first master as secret output `kube_conf` (`set_stats` key `slm_secret_outputs.kube_conf`); the SLM stores it in
+  Vault (`resources/<clusterId>`).
+
+  Skipping INSTALL (adding an existing cluster): the action is `skipable`; its config parameters `kubeconfig` (Kube
+  Config) and `namespace` (Namespace) are then required and stored as secrets of the cluster.
+- **UNINSTALL** (`uninstall.yml`): `kubeadm reset`, removes the Kubernetes packages, `~/.kube` and `/etc/kubernetes` on
+  masters and workers; stops HAProxy and keepalived and removes both packages.
+- **SCALE_UP** (`scaleup.yml`): installs Docker and Kubernetes on the host in `scale_target`, joins it as worker and
+  labels it.
+- **SCALE_DOWN** (`scaledown.yml`): cordons, drains and deletes the node of the host in `scale_target` on the first
+  master, then resets and uninstalls Kubernetes on it.
+- **DEPLOY** (`deploy.yml`, role `use`): runs on `localhost` of the job and only talks to the Kubernetes API. Ensures the
+  namespace and applies `manifest_file` in it.
+- **UNDEPLOY** (`undeploy.yml`): deletes the objects of `manifest_file` from the namespace.
+
+`scale_target` is the inventory group of the host that is added or removed by a scale job; it is also in `ssh` and in
+the group of its member type. Scaling only applies to workers.
+
+The capability supports the deployment type `KUBERNETES`. The cluster jobs use the connection type `ssh`, DEPLOY and
+UNDEPLOY the connection type `http` of the cluster.
+
+### Parameters
+
+| Action | Variable | Description |
+|---|---|---|
+| DEPLOY, UNDEPLOY | `service_id` | Id of the service instance; namespace if the cluster has none |
+| DEPLOY, UNDEPLOY | `manifest_file` | Content of the Kubernetes manifest file |
+| DEPLOY, UNDEPLOY | `slm_secrets.refs.kubernetes_cluster` | Secret of the cluster (`resources/<clusterId>`): `kubeconfig` or `kube_conf`, optionally `namespace` |
+| DEPLOY, UNDEPLOY | `slm_secrets.params.kubernetes_kubeconfig`, `slm_secrets.params.kubernetes_namespace` | Alternative to `kubernetes_cluster`; take precedence |
+
+Defaults of the installation (Kubernetes version, apt repository, CRI socket, CNI, Dashboard, HAProxy port, ...) are
+in `roles/setup/defaults/main.yml` and can be overridden as extra vars. Kubernetes 1.24 is the oldest version on
+`pkgs.k8s.io` and no longer supported upstream; raising `kubernetes_version` may need newer Weave Net and Dashboard
+manifests.
+
+## Usage with Eclipse SLM
+
+1. Import the capability in the SLM by repository URL and tag (*Resource Management → Capabilities → Import*), e.g.
+   `https://github.com/eclipse-slm/slm-dc-k8s` and tag `1.1.0`. The SLM fills `repo` and `ref` of every action from
+   this URL and tag and replaces `${capability.version}` in the image with the tag.
+2. Create a cluster in the *Clusters* view of the SLM UI: choose the capability Kubernetes and assign at least 3
+   resources as Control-Plane Master, 1 as Worker and 1 as External Proxy. Workers can be added and removed later
+   (scale up / down). Or add an existing cluster with its kubeconfig and namespace.
+3. Deploy service offerings of deployment type `KUBERNETES` on the cluster. Service Management passes the secret of the
+   cluster as `slm_secrets.refs.kubernetes_cluster`.
+
+The playbooks follow the contract of the SLM `ansible_service` (playbook contract `1.0`, see
+`docs/development/playbook-migration.md` in the SLM repository). Cluster jobs target a plain list of resources
+(`slm.resource_ids`); every cluster member is in the inventory group `ssh` and in the group of its member type. Nothing
+is installed at job start.
+
+## Usage without Eclipse SLM
+
+The playbooks can be run with plain `ansible-playbook`. Inventory for the cluster jobs (`inventory.ini`), Ubuntu hosts
+reachable as a user with `sudo`:
+
+```ini
+[k8s_master]
+master-1 ansible_host=192.168.1.11
+master-2 ansible_host=192.168.1.12
+master-3 ansible_host=192.168.1.13
+
+[k8s_node]
+node-1 ansible_host=192.168.1.21
+
+[haproxy]
+proxy-1 ansible_host=192.168.1.30
+
+# only for scaleup.yml / scaledown.yml: the worker to add or remove (also add it to k8s_node)
+[scale_target]
+# node-2 ansible_host=192.168.1.22
+
+[ssh:children]
+k8s_master
+k8s_node
+haproxy
+scale_target
+
+[all:vars]
+ansible_user=ubuntu
+```
+
+`install.yml`, `uninstall.yml`, `scaleup.yml` and `scaledown.yml` need no extra vars. `deploy.yml` and `undeploy.yml`
+run on `localhost` and need no inventory, only the extra vars (`vars.yml`):
+
+```yaml
+service_id: my-service
+manifest_file: |
+  apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: example
+  data:
+    key: value
+slm_secrets:
+  refs:
+    kubernetes_cluster:
+      kubeconfig: |
+        apiVersion: v1
+        kind: Config
+        # ... content of the kubeconfig
+      namespace: my-namespace   # optional, default: service_id
+```
+
+Dependencies, either
+
+- installed locally:
+
+  ```bash
+  ansible-galaxy collection install -r collections/requirements.yml
+  ansible-galaxy role install -r roles/requirements.yml
+  pip install -r execution-environment/requirements.txt   # kubernetes, jmespath, ... for the controller
+  ansible-playbook -i inventory.ini install.yml
+  ansible-playbook deploy.yml -e @vars.yml
+  ```
+
+- or by running inside the execution environment image of the capability (working directory `/runner`, user
+  `1000:0`, home `/home/runner`; the SSH keys must be readable by uid 1000):
+
+  ```bash
+  docker run --rm -v "$PWD:/runner/project" -v ~/.ssh:/home/runner/.ssh:ro \
+    ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0 \
+    ansible-playbook -i /runner/project/inventory.ini /runner/project/install.yml
+  ```
+
+The kubeconfig is returned by `install.yml` only as `set_stats` data, which plain `ansible-playbook` does not print.
+Standalone, read it from the first master: `/etc/kubernetes/admin.conf` (readable by root; its server address is the
+HAProxy host).
+
+## Execution environment
+
+The playbooks of this capability run in their own execution environment image
+`ghcr.io/eclipse-slm/ansible-ee-k8s`, defined in the directory `execution-environment/`:
+
+- `Dockerfile`: starts from the Eclipse SLM base image `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` (pinned via
+  `ARG BASE_IMAGE`; the base image is versioned independently of the SLM) and installs the files below; nothing is installed at job start.
+- `requirements.txt` (Python packages), `requirements.yml` (collections), `roles.yml` (roles): exactly what the
+  playbooks of this repository need. Keep them in sync with `collections/requirements.yml` and
+  `roles/requirements.yml`.
+
+The image is built by the workflow `.github/workflows/build-execution-environment.yml` (reusable workflow of
+`eclipse-slm/slm`): a tag `X.Y.Z` builds and pushes `ghcr.io/eclipse-slm/ansible-ee-k8s:X.Y.Z`, the branch `main`
+builds `:main`, pull requests only build. `capability.json` references the image as
+`ghcr.io/eclipse-slm/ansible-ee-k8s:${capability.version}`; the SLM replaces the placeholder with the imported tag, so
+playbooks and image always have the same version.
+
+## Compatibility
+
+| SLM version | capability version | playbook contract | notes |
+|---|---|---|---|
+| 1.3.0 | 1.0.0 | – | AWX based execution |
+| 1.4.0 | – | – | not part of the default import |
+| 1.5.0 | 1.1.0 | 1.0 | `ansible_service`; development import |
+
+From SLM 1.5.0 on, compatibility follows the playbook contract (`playbookContract` in `capability.json`): a capability
+is compatible if its contract has the same major version as the one of the SLM and a minor version less than or equal
+to it; the SLM rejects incompatible capabilities at import.
+
+## License
+
+MIT License, see [LICENSE](LICENSE).
