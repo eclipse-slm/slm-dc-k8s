@@ -6,7 +6,12 @@ The role provides task files for installing and uninstalling k8s on target hosts
 Requirements
 ------------
 
-The role is only tested for specific Linux Distributions/Versions (see meta/main.yml).
+Supported distribution: Ubuntu (tested with 22.04, see meta/main.yml); the installation fails early on other
+distributions.
+
+Kubernetes (`kubeadm`, `kubelet`, `kubectl`, default 1.24, variable `kubernetes_version` in `defaults/main.yml`) is
+installed from the community-owned apt repository `pkgs.k8s.io`. The container runtime of the kubelet is containerd
+(package `containerd.io`, installed by the role `docker` before this role; Kubernetes >= 1.24 has no dockershim).
 
 Role Variables
 --------------
