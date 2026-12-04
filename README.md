@@ -195,7 +195,7 @@ The playbooks of this capability run in their own execution environment image
   `roles/requirements.yml`.
 
 The image is built by the workflow `.github/workflows/build-execution-environment.yml` (reusable workflow of
-`eclipse-slm/slm`): a tag `X.Y.Z` builds and pushes `ghcr.io/eclipse-slm/ansible-ee-k8s:X.Y.Z`, the branch `main`
+`eclipse-slm/slm-ansible-service`): a tag `X.Y.Z` builds and pushes `ghcr.io/eclipse-slm/ansible-ee-k8s:X.Y.Z`, the branch `main`
 builds `:main`, pull requests only build. `capability.json` references the image as
 `ghcr.io/eclipse-slm/ansible-ee-k8s:${capability.version}`; the SLM replaces the placeholder with the imported tag, so
 playbooks and image always have the same version.
@@ -228,8 +228,8 @@ does not report its results to GitHub.
 
 There are **no container tests** in GitHub Actions for this capability: kubeadm with several masters and workers needs
 several hosts with their own kernels (kernel modules `overlay` / `br_netfilter`, sysctl, swap, containerd with systemd
-cgroups). Approach and limits: `ansible_service/ee/README.md` (section *Molecule tests*) in
-[eclipse-slm/slm](https://github.com/eclipse-slm/slm).
+cgroups). Approach and limits: `ee/README.md` (section *Molecule tests*) in
+[eclipse-slm/slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service).
 
 ### Test matrix
 
