@@ -200,6 +200,45 @@ builds `:main`, pull requests only build. `capability.json` references the image
 `ghcr.io/eclipse-slm/ansible-ee-k8s:${capability.version}`; the SLM replaces the placeholder with the imported tag, so
 playbooks and image always have the same version.
 
+## Tests
+
+The playbooks are tested with molecule **in the execution environment of the capability**, i.e. with exactly the
+ansible-core, collections, roles and Python packages the SLM runs them with
+([eclipse-slm/slm#97](https://github.com/eclipse-slm/slm/issues/97)). The test image
+`ghcr.io/eclipse-slm/ansible-ee-k8s:<tag>-molecule` is the execution environment plus molecule and the molecule drivers
+(OpenStack, vSphere, docker), built by `.github/workflows/build-execution-environment.yml` next to the execution
+environment (tag `X.Y.Z` -> `:X.Y.Z-molecule`, `main` -> `:main-molecule`, pull requests build only).
+
+**VM tests on Jenkins** (`Jenkinsfile`, vSphere): one parallel branch per platform runs in the test image (as root) and
+
+1. installs the test-only create/destroy role `molecule_vsphere`
+   ([eclipse-slm/molecule_vsphere](https://github.com/eclipse-slm/molecule_vsphere)) from the root `requirements.yml`
+   (nothing of the execution environment is installed at test time),
+2. creates the VMs (8 VMs per platform: 1 HAProxy, 3 masters, 4 workers; one of them is the host added / removed by
+   scale up / down) and runs install, scale up, scale down (role `setup`), deploy, undeploy (role `use`), uninstall as
+   molecule scenarios `<step>-<platform>`,
+3. destroys the VMs.
+
+Image: `ghcr.io/eclipse-slm/ansible-ee-k8s:<tag>-molecule` for a tag build, `:main-molecule` for all other builds; the
+job parameter / environment variable `MOLECULE_TEST_IMAGE` overrides it. Branch builds therefore use the execution
+environment of `main`: a change of `execution-environment/` is tested on Jenkins only after its merge (the pull request
+build of the image in GitHub Actions covers the image itself). Credentials: `VSPHERE_USER`, `VSPHERE_PASSWORD` (Jenkins
+credential `jenkins_infra_account`) and `VSPHERE_HOSTNAME` (Jenkins environment), read by `molecule_vsphere`. Jenkins
+does not report its results to GitHub.
+
+There are **no container tests** in GitHub Actions for this capability: kubeadm with several masters and workers needs
+several hosts with their own kernels (kernel modules `overlay` / `br_netfilter`, sysctl, swap, containerd with systemd
+cgroups). Approach and limits: `ansible_service/ee/README.md` (section *Molecule tests*) in
+[eclipse-slm/slm](https://github.com/eclipse-slm/slm).
+
+### Test matrix
+
+| Operating system | Jenkins (vSphere VMs) | GitHub Actions (containers) |
+|---|---|---|
+| Ubuntu 24.04 | – (supported, no scenario yet) | – |
+| Ubuntu 22.04 | ✓ template `ubuntu-22-04` | – |
+| Ubuntu 18.04, 20.04, CentOS 7, 8 | – (commented out in the `Jenkinsfile`; not supported by the capability) | – |
+
 ## Compatibility
 
 | SLM version | capability version | playbook contract | Kubernetes / CNI | notes |
