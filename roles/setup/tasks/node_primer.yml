@@ -11,3 +11,14 @@
 
 - name: Install helm on master
   include_tasks: k8s_master/600_install_helm.yml
+
+# Kubernetes Dashboard (optional, archived upstream, see k8s_dashboard_enabled in defaults/main.yml)
+- name: Install the Kubernetes Dashboard (if enabled)
+  ansible.builtin.command: >
+    helm upgrade --install kubernetes-dashboard {{ k8s_dashboard_chart_url }}
+    --namespace {{ k8s_dashboard_namespace }} --create-namespace
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: dashboard_result
+  changed_when: true
+  when: k8s_dashboard_enabled | bool

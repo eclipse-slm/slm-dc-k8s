@@ -6,7 +6,7 @@
       - ansible_distribution == 'Ubuntu'
     fail_msg: >-
       Unsupported distribution '{{ ansible_distribution }} {{ ansible_distribution_version }}' on {{ inventory_hostname }}:
-      the Kubernetes installation only supports Ubuntu (tested with 22.04).
+      the Kubernetes installation only supports Ubuntu (22.04, 24.04).
     quiet: true
 
 - name: Include OS-specific variables.

@@ -1,7 +1,19 @@
 ---
 
-- name: Disable swap
-  include_tasks: ../k8s_install/008_disable-swap.yml
+# Kubernetes >= 1.35 refuses to run the kubelet on cgroup v1 hosts (failCgroupV1). Ubuntu >= 21.10 uses cgroup v2.
+- name: Check that the host uses cgroup v2
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: cgroup_v2_stat
+
+- name: Assert cgroup v2 (unified hierarchy)
+  ansible.builtin.assert:
+    that:
+      - cgroup_v2_stat.stat.exists
+    fail_msg: >-
+      {{ inventory_hostname }} does not use cgroup v2; Kubernetes {{ kubernetes_version }} needs the unified cgroup
+      hierarchy (Ubuntu 22.04 or newer with the default boot parameters).
+    quiet: true
 
 ### Preinstall
 - name: Set sysctl settings
@@ -26,6 +38,14 @@
 ### Install
 - name: Install kubernetes binaries
   include_tasks: ../k8s_install/030_install_binaries.yml
+
+- name: Configure crictl for containerd
+  ansible.builtin.copy:
+    dest: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: {{ kubernetes_cri_socket }}
+      image-endpoint: {{ kubernetes_cri_socket }}
+    mode: "0644"
 
 ### Enable and Postinstall
 - name: Ensure kubelet is started and enabled at boot.

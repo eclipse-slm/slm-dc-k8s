@@ -19,6 +19,41 @@
   when: kubernetes_etc_stat.stat.exists
   delay: "{{ retry_delay_stagger | random + 3 }}"
 
+# kubeadm reset does not clean up the pod network (CNI configuration, interfaces). Interfaces and files of Flannel and
+# of Weave Net (CNI of capability versions < 1.2.0) are removed. iptables rules are left alone, because Docker on the
+# same host owns rules as well; a reboot removes the remaining rules of kube-proxy and the CNI.
+- name: Remove the network interfaces of the pod network (Flannel, Weave Net)
+  ansible.builtin.shell: |
+    if ip link show {{ item }} > /dev/null 2>&1; then
+      ip link delete {{ item }} && echo deleted
+    fi
+  loop:
+    - cni0
+    - flannel.1
+    - weave
+    - vethwe-bridge
+    - vethwe-datapath
+    - vxlan-6784
+    - datapath
+  register: cni_interfaces
+  changed_when: "'deleted' in cni_interfaces.stdout"
+  failed_when: false  # a remaining interface does not prevent the uninstallation (gone after a reboot)
+
+- name: Remove the configuration and state of the pod network
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/cni/net.d
+    - /var/lib/cni
+    - /run/flannel
+    - /opt/cni/bin/flannel
+    - /var/lib/weave
+    - /opt/cni/bin/weave-net
+    - /opt/cni/bin/weave-ipam
+    - /opt/cni/bin/weave-plugin-2.8.1
+    - /etc/crictl.yaml
+
 #- name: dpkg --configure -a
 #  ansible.builtin.command: dpkg --configure -a
 #  changed_when: false

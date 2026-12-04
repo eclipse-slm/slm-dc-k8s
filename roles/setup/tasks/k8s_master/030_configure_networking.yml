@@ -1,60 +1,39 @@
 ---
-- name: Create a directory for the config files
-  file:
+# Pod network: Flannel (https://github.com/flannel-io/flannel), VXLAN backend. The release manifest is pinned
+# (kubernetes_flannel_version); its pod network 'Network' is set to kubernetes_pod_network_cidr, which kubeadm also uses
+# as podSubnet (the controller manager allocates the pod CIDRs of the nodes from it).
+
+- name: Create a directory for the CNI manifest
+  ansible.builtin.file:
     path: "{{ kubernetes_network_config_path }}"
     state: directory
+    mode: "0750"
 
-#### uncomment
-#- name: "Download the required deployment files"
-#  get_url:
-#    url: "{{ item.url }}"
-#    dest: "{{ kubernetes_network_config_path }}/{{ item.dest }}"
-#    #    owner: root
-#    #    group: root
-#    #    mode: 0600
-#    force: True
-#  loop:
-#    - url: "{{ kubernetes_flannel_manifest_file_rbac }}"
-#      dest: 'flannel_rbac_manifest.yaml'
-#    - url: "{{ kubernetes_flannel_manifest_file }}"
-#      dest: 'flannel_manifest.yaml'
-#  register: result_ceph_template_download
-#
-#- name: Ensure the correct networking interface is used
-#  ansible.builtin.lineinfile:
-#    path: "{{ kubernetes_network_config_path }}/flannel_manifest.yaml"
-#    insertafter: "        - --kube-subnet-mgr"
-#    line: "        - --iface=ens192"
-#
-#- name: Configure Flannel networking.
-#  command: "{{ item }}"
-#  with_items:
-#    - kubectl apply -f {{ kubernetes_network_config_path }}/flannel_rbac_manifest.yaml
-#    - kubectl apply -f {{ kubernetes_network_config_path }}/flannel_manifest.yaml
-#  register: flannel_result
-#  changed_when: "'created' in flannel_result.stdout"
-#  when: kubernetes_pod_network.cni == 'flannel'
-#  run_once: yes
-#### uncomment
+- name: Download the Flannel manifest
+  ansible.builtin.get_url:
+    url: "{{ kubernetes_flannel_manifest_url }}"
+    dest: "{{ kubernetes_network_config_path }}/kube-flannel-{{ kubernetes_flannel_version }}.yml"
+    mode: "0640"
+  register: flannel_download
+  retries: 5
+  delay: 5
+  until: flannel_download is success
 
-#- name: Configure Calico networking.
-#  command: "{{ item }}"
-#  with_items:
-#    - kubectl apply -f {{ kubernetes_calico_manifest_file }}
-#  register: calico_result
-#  changed_when: "'created' in calico_result.stdout"
-#  when: kubernetes_pod_network.cni == 'calico'
+- name: Set the pod network of Flannel
+  ansible.builtin.replace:
+    path: "{{ kubernetes_network_config_path }}/kube-flannel-{{ kubernetes_flannel_version }}.yml"
+    regexp: '"Network": "[^"]*"'
+    replace: '"Network": "{{ kubernetes_pod_network_cidr }}"'
 
-- name: Get Kubernetes version for Weave installation.
-  shell: kubectl version | base64 | tr -d '\n'
-  changed_when: false
-  register: kubectl_version
-  when: kubernetes_pod_network.cni == 'weave'
+- name: Set the network interface of flanneld
+  ansible.builtin.lineinfile:
+    path: "{{ kubernetes_network_config_path }}/kube-flannel-{{ kubernetes_flannel_version }}.yml"
+    insertafter: '^\s*- --kube-subnet-mgr$'
+    regexp: '^\s*- --iface='
+    line: "        - --iface={{ kubernetes_flannel_iface }}"
+  when: kubernetes_flannel_iface | length > 0
 
-- name: Configure Weave networking.
-  command: "{{ item }}"
-  with_items:
-    - "kubectl apply -f {{ kubernetes_weavnet_manifest_file }}"
-  register: weave_result
-  changed_when: "'created' in weave_result.stdout"
-  when: kubernetes_pod_network.cni == 'weave'
+- name: Apply the Flannel manifest
+  ansible.builtin.command: "kubectl apply -f {{ kubernetes_network_config_path }}/kube-flannel-{{ kubernetes_flannel_version }}.yml"
+  register: flannel_result
+  changed_when: "'created' in flannel_result.stdout or 'configured' in flannel_result.stdout"

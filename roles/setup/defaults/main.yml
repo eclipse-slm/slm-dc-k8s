@@ -2,9 +2,9 @@
 # defaults file for setup
 
 # Kubernetes minor version of kubeadm, kubelet and kubectl (apt repository pkgs.k8s.io, one repository per minor version).
-# pkgs.k8s.io hosts v1.24 and newer. Raising the version may need newer manifests for Weave Net and the Dashboard
-# (see vars/Debian.yml) and a newer kubeadm config API (templates/master/kubeadm-kubelet-config.j2: kubeadm.k8s.io/v1beta3).
-kubernetes_version: '1.24'
+# The latest patch release of this minor version is installed. Kubernetes >= 1.35 needs cgroup v2 on the hosts (checked
+# by the role). containerd: package containerd.io (2.x) of download.docker.com, installed by the role 'docker'.
+kubernetes_version: '1.36'
 
 # Kubernetes >= 1.24 has no dockershim: containerd (package containerd.io, installed by the role 'docker') is the
 # container runtime of the kubelet.
@@ -13,8 +13,36 @@ kubernetes_cri_socket: 'unix:///var/run/containerd/containerd.sock'
 # Registry of the control plane images (k8s.gcr.io is frozen)
 kubernetes_image_repository: 'registry.k8s.io'
 
+# Pod sandbox (pause) image of containerd; should match the pause image of kubeadm ('kubeadm config images list'),
+# otherwise kubeadm warns during the preflight checks. Kubernetes 1.36: pause 3.10.2.
+kubernetes_sandbox_image: "{{ kubernetes_image_repository }}/pause:3.10.2"
+
 # apt repository (community-owned pkgs.k8s.io, the legacy apt.kubernetes.io was shut down in 2024)
 kubernetes_apt_base_url: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/"
 kubernetes_apt_key_url: "{{ kubernetes_apt_base_url }}Release.key"
 kubernetes_apt_keyring: /etc/apt/keyrings/kubernetes-apt-keyring.asc
 kubernetes_apt_repository: "deb [signed-by={{ kubernetes_apt_keyring }}] {{ kubernetes_apt_base_url }} /"
+
+# Pod network (CNI): Flannel with the VXLAN backend (UDP port 8472 must be open between all cluster nodes).
+# The pod CIDR is passed to kubeadm (ClusterConfiguration networking.podSubnet) and written into the Flannel
+# configuration ('Network' in net-conf.json). It must not overlap the host networks or the service CIDR (10.96.0.0/12).
+kubernetes_pod_network_cidr: '10.244.0.0/16'
+kubernetes_flannel_version: 'v0.28.11'
+kubernetes_flannel_manifest_url: "https://github.com/flannel-io/flannel/releases/download/{{ kubernetes_flannel_version }}/kube-flannel.yml"
+# Network interface flanneld uses between the nodes (--iface); empty: the interface of the default route.
+kubernetes_flannel_iface: ''
+# Directory on the first master for the downloaded and adapted CNI manifest
+kubernetes_network_config_path: /etc/kubernetes/network_config
+
+# Kubernetes Dashboard: the project is archived upstream (kubernetes-retired/dashboard, January 2026) and no longer
+# maintained, therefore it is not installed by default. If enabled, its last release (Helm chart 7.14.0; Dashboard 7
+# can only be installed with Helm) is installed into the namespace below. Upstream recommends Headlamp instead.
+k8s_dashboard_enabled: false
+k8s_dashboard_chart_version: '7.14.0'
+k8s_dashboard_chart_url: >-
+  https://github.com/kubernetes-retired/dashboard/releases/download/kubernetes-dashboard-{{ k8s_dashboard_chart_version
+  }}/kubernetes-dashboard-{{ k8s_dashboard_chart_version }}.tgz
+k8s_dashboard_namespace: kubernetes-dashboard
+
+# helm on the first master
+helm_version: v4.3.2

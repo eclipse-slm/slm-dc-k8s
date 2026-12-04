@@ -18,17 +18,20 @@ The first host of `k8s_master` initialises the cluster; the first host of `hapro
 
 ### Actions
 
-- **INSTALL** (`install.yml`, role `setup`), on Ubuntu only (other distributions fail early with a clear message;
-  molecule scenario: Ubuntu 22.04):
+- **INSTALL** (`install.yml`, role `setup`), on Ubuntu 22.04 / 24.04 only (other distributions fail early with a clear
+  message; the hosts must use cgroup v2; molecule scenario: Ubuntu 22.04):
   - masters and workers: Docker with the role `docker`
-    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7), sysctl
-    settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.24 (`kubernetes_version`) from the apt repository
-    `pkgs.k8s.io`; container runtime is containerd (package `containerd.io` from the Docker role, configured with
-    `SystemdCgroup = true`, which rewrites `/etc/containerd/config.toml` and restarts containerd),
+    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7), kernel
+    modules `overlay` and `br_netfilter`, sysctl settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.36
+    (`kubernetes_version`, latest patch release) from the apt repository `pkgs.k8s.io`; container runtime is containerd
+    (package `containerd.io` 2.x from the Docker role; `/etc/containerd/config.toml` is rewritten from
+    `containerd config default` with `SystemdCgroup = true` and the pause image of kubeadm as sandbox image, then
+    containerd is restarted); `crictl` is configured for containerd,
   - `haproxy`: HAProxy as TCP load balancer on port 6443 for the API servers of all masters,
-  - first master: `kubeadm init` (control plane endpoint: the HAProxy host), Weave Net as pod network, pods allowed on
-    the masters, Kubernetes Dashboard, `krew` and `helm` (v3.10.1); the other masters join as control plane, the
-    workers as nodes and are labelled `kubernetes.io/role=worker`.
+  - first master: `kubeadm init` (kubeadm config API `v1beta4`, control plane endpoint: the HAProxy host, pod CIDR
+    `10.244.0.0/16`), Flannel v0.28.11 as pod network (VXLAN, UDP port 8472 must be open between all nodes), pods
+    allowed on the masters, `krew` and `helm` (v4.3.2); the other masters join as control plane, the workers as nodes
+    and are labelled `kubernetes.io/role=worker`. The Kubernetes Dashboard is no longer installed by default (see below).
 
   Join tokens and certificate keys are never logged (`no_log`). Result: the kubeconfig `/etc/kubernetes/admin.conf` of
   the first master as secret output `kube_conf` (`set_stats` key `slm_secret_outputs.kube_conf`); the SLM stores it in
@@ -36,12 +39,15 @@ The first host of `k8s_master` initialises the cluster; the first host of `hapro
 
   Skipping INSTALL (adding an existing cluster): the action is `skipable`; its config parameters `kubeconfig` (Kube
   Config) and `namespace` (Namespace) are then required and stored as secrets of the cluster.
-- **UNINSTALL** (`uninstall.yml`): `kubeadm reset`, removes the Kubernetes packages, `~/.kube` and `/etc/kubernetes` on
-  masters and workers; stops HAProxy and keepalived and removes both packages.
+- **UNINSTALL** (`uninstall.yml`): `kubeadm reset`, removes the pod network (interfaces `cni0` and `flannel.1`,
+  `/etc/cni/net.d`, `/var/lib/cni`, `/run/flannel`; also the Weave Net interfaces and files of clusters installed by
+  capability versions < 1.2.0), the Kubernetes packages, `~/.kube` and `/etc/kubernetes` on masters and workers; stops
+  HAProxy and keepalived and removes both packages. iptables rules are not flushed (Docker on the same host owns rules
+  too); a reboot removes the remaining rules of kube-proxy and the CNI.
 - **SCALE_UP** (`scaleup.yml`): installs Docker and Kubernetes on the host in `scale_target`, joins it as worker and
   labels it.
-- **SCALE_DOWN** (`scaledown.yml`): cordons, drains and deletes the node of the host in `scale_target` on the first
-  master, then resets and uninstalls Kubernetes on it.
+- **SCALE_DOWN** (`scaledown.yml`): cordons, drains (`--ignore-daemonsets --delete-emptydir-data`) and deletes the node
+  of the host in `scale_target` on the first master, then resets and uninstalls Kubernetes on it.
 - **DEPLOY** (`deploy.yml`, role `use`): runs on `localhost` of the job and only talks to the Kubernetes API. Ensures the
   namespace and applies `manifest_file` in it.
 - **UNDEPLOY** (`undeploy.yml`): deletes the objects of `manifest_file` from the namespace.
@@ -61,15 +67,32 @@ UNDEPLOY the connection type `http` of the cluster.
 | DEPLOY, UNDEPLOY | `slm_secrets.refs.kubernetes_cluster` | Secret of the cluster (`resources/<clusterId>`): `kubeconfig` or `kube_conf`, optionally `namespace` |
 | DEPLOY, UNDEPLOY | `slm_secrets.params.kubernetes_kubeconfig`, `slm_secrets.params.kubernetes_namespace` | Alternative to `kubernetes_cluster`; take precedence |
 
-Defaults of the installation (Kubernetes version, apt repository, CRI socket, CNI, Dashboard, HAProxy port, ...) are
-in `roles/setup/defaults/main.yml` and can be overridden as extra vars. Kubernetes 1.24 is the oldest version on
-`pkgs.k8s.io` and no longer supported upstream; raising `kubernetes_version` may need newer Weave Net and Dashboard
-manifests.
+Defaults of the installation are in `roles/setup/defaults/main.yml` and can be overridden as extra vars:
+
+| Variable | Default | Description |
+|---|---|---|
+| `kubernetes_version` | `1.36` | Kubernetes minor version (apt repository `pkgs.k8s.io/core:/stable:/v<version>`) |
+| `kubernetes_sandbox_image` | `registry.k8s.io/pause:3.10.2` | Sandbox image of containerd, must match the pause image of kubeadm |
+| `kubernetes_pod_network_cidr` | `10.244.0.0/16` | Pod CIDR of kubeadm and Flannel; must not overlap host networks or `10.96.0.0/12` |
+| `kubernetes_flannel_version` | `v0.28.11` | Flannel release whose manifest is applied |
+| `kubernetes_flannel_iface` | empty | Interface of flanneld between the nodes (default: the interface of the default route) |
+| `k8s_dashboard_enabled` | `false` | Install the Kubernetes Dashboard (see below) |
+| `helm_version` | `v4.3.2` | helm on the first master |
+
+Kubernetes 1.36 is supported upstream until about mid 2027; when raising `kubernetes_version`, check the pause image
+(`kubeadm config images list`) and the Flannel release. Clusters installed with an older capability version (Kubernetes
+1.24, Weave Net) are not upgraded in place; uninstall and install them again.
+
+**Kubernetes Dashboard**: the project is archived upstream (`kubernetes-retired/dashboard`, no longer maintained; upstream
+recommends [Headlamp](https://github.com/kubernetes-sigs/headlamp)), and the Dashboard 2.x manifest installed by earlier
+versions of this capability does not fit current Kubernetes versions. It is therefore disabled by default. With
+`k8s_dashboard_enabled: true` its last release (Helm chart `7.14.0`, from the GitHub release of the archived repository)
+is installed with helm into the namespace `kubernetes-dashboard`; use it at your own risk.
 
 ## Usage with Eclipse SLM
 
 1. Import the capability in the SLM by repository URL and tag (*Resource Management → Capabilities → Import*), e.g.
-   `https://github.com/eclipse-slm/slm-dc-k8s` and tag `1.1.0`. The SLM fills `repo` and `ref` of every action from
+   `https://github.com/eclipse-slm/slm-dc-k8s` and tag `1.2.0`. The SLM fills `repo` and `ref` of every action from
    this URL and tag and replaces `${capability.version}` in the image with the tag.
 2. Create a cluster in the *Clusters* view of the SLM UI: choose the capability Kubernetes and assign at least 3
    resources as Control-Plane Master, 1 as Worker and 1 as External Proxy. Workers can be added and removed later
@@ -152,7 +175,7 @@ Dependencies, either
 
   ```bash
   docker run --rm -v "$PWD:/runner/project" -v ~/.ssh:/home/runner/.ssh:ro \
-    ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0 \
+    ghcr.io/eclipse-slm/ansible-ee-k8s:1.2.0 \
     ansible-playbook -i /runner/project/inventory.ini /runner/project/install.yml
   ```
 
@@ -179,11 +202,12 @@ playbooks and image always have the same version.
 
 ## Compatibility
 
-| SLM version | capability version | playbook contract | notes |
-|---|---|---|---|
-| 1.3.0 | 1.0.0 | – | AWX based execution |
-| 1.4.0 | – | – | not part of the default import |
-| 1.5.0 | 1.1.0 | 1.0 | `ansible_service`; development import |
+| SLM version | capability version | playbook contract | Kubernetes / CNI | notes |
+|---|---|---|---|---|
+| 1.3.0 | 1.0.0 | – | 1.24 / Weave Net | AWX based execution |
+| 1.4.0 | – | – | – | not part of the default import |
+| 1.5.0 | 1.1.0 | 1.0 | 1.24 / Weave Net | `ansible_service`; development import |
+| 1.5.0 | 1.2.0 (planned) | 1.0 | 1.36 / Flannel | Kubernetes Dashboard optional (off); Ubuntu 22.04 / 24.04 |
 
 From SLM 1.5.0 on, compatibility follows the playbook contract (`playbookContract` in `capability.json`): a capability
 is compatible if its contract has the same major version as the one of the SLM and a minor version less than or equal
