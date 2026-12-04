@@ -1,5 +1,5 @@
 - set_fact:
-    scale_down_node_names: "{{ scale_down_node_names | default ([]) + [ hostvars[item].ansible_hostname ] }}"
+    scale_down_node_names: "{{ scale_down_node_names | default ([]) + [ hostvars[item].ansible_hostname | lower ] }}"
   loop: "{{ groups['scale_target'] }}"
 
 - name: Cordon node(s)
@@ -15,14 +15,14 @@
   retries: 10
 
 - name: Drain node(s)
-  ansible.builtin.shell: "kubectl drain {{ item }} --ignore-daemonsets"
+  ansible.builtin.shell: "kubectl drain {{ item }} --ignore-daemonsets --delete-emptydir-data --timeout=300s"
   loop: "{{ scale_down_node_names }}"
-  register: output_cordon
+  register: output_drain
   failed_when:
-    - output_cordon.rc == 1
-    - not 'not found' in output_cordon.stderr
-  changed_when: output_cordon.rc == 0
-  until: output_cordon.rc == 0 or 'not found' in output_cordon.stderr
+    - output_drain.rc == 1
+    - not 'not found' in output_drain.stderr
+  changed_when: output_drain.rc == 0
+  until: output_drain.rc == 0 or 'not found' in output_drain.stderr
   delay: "{{ retry_delay_stagger | random + 3 }}"
   retries: 10
 

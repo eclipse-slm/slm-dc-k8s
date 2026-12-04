@@ -21,6 +21,7 @@ galaxy_info:
 #        - 20.04
 #        - 21.10
         - 22.04
+        - 24.04
 #    - name: Raspbian
 #      versions:
 #        - 10 (Buster)

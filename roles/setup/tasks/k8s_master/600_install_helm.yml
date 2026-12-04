@@ -13,8 +13,7 @@
 - name: Fetch helm
   get_url:
     url: "https://get.helm.sh/helm-{{ helm_version }}-{{ helm_os.stdout }}-{{ helm_arch.stdout }}.tar.gz"
-
-    dest: /tmp/helm.tar.gz
+    dest: "/tmp/helm-{{ helm_version }}.tar.gz"
 
 - name: Make tempdir
   file:
@@ -23,7 +22,7 @@
 
 - name: Unarchive helm
   unarchive:
-    src: /tmp/helm.tar.gz
+    src: "/tmp/helm-{{ helm_version }}.tar.gz"
     dest: /tmp/helm
     remote_src: true
 

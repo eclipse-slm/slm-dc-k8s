@@ -23,11 +23,21 @@
 #    name: "{{ sysctl_file_path | dirname }}"
 #    state: directory
 
-- name: Add the br_netfilter module
-  modprobe:
-    name: br_netfilter
+- name: Load the kernel modules overlay and br_netfilter
+  community.general.modprobe:
+    name: "{{ item }}"
     state: present
+  loop:
+    - overlay
+    - br_netfilter
 
+- name: Load the kernel modules overlay and br_netfilter at boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      overlay
+      br_netfilter
+    mode: "0644"
 
 - name: Enable ip forwarding
   sysctl:

@@ -1,10 +1,10 @@
 ---
-apiVersion: kubeadm.k8s.io/v1beta3
+apiVersion: kubeadm.k8s.io/v1beta4
 kind: InitConfiguration
 {{ kubernetes_config_init_configuration | to_nice_yaml(indent=2) }}
 ---
 kind: ClusterConfiguration
-apiVersion: kubeadm.k8s.io/v1beta3
+apiVersion: kubeadm.k8s.io/v1beta4
 {{ kubernetes_config_cluster_configuration | to_nice_yaml(indent=2) }}
 ---
 {% if kubernetes_config_kubelet_configuration|length > 0 %}

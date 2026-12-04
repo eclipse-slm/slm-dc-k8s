@@ -1,7 +1,9 @@
 ---
 # Kubernetes >= 1.24 has no dockershim: the kubelet uses containerd (package containerd.io, installed by the role
 # 'docker') via CRI. containerd.io ships a config.toml that disables the CRI plugin, so the default configuration is
-# written with the systemd cgroup driver (same driver as the kubelet, see kubernetes_config_kubelet_configuration).
+# written with the systemd cgroup driver (same driver as the kubelet, see kubernetes_config_kubelet_configuration) and
+# the pause image of kubeadm as sandbox image. Both config formats are handled: version 3 (containerd 2.x,
+# "sandbox = '...'" in the pinned images) and version 2 (containerd 1.x, 'sandbox_image = "..."').
 
 - name: Ensure the containerd config directory exists
   ansible.builtin.file:
@@ -23,7 +25,11 @@
 - name: Deploy the containerd configuration (CRI plugin enabled, systemd cgroup driver)
   ansible.builtin.copy:
     dest: /etc/containerd/config.toml
-    content: "{{ containerd_default_config.stdout | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true') }}\n"
+    content: >
+      {{ containerd_default_config.stdout
+         | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true')
+         | regex_replace("(?m)^(\s*)sandbox = '[^']*'", "\1sandbox = '" ~ kubernetes_sandbox_image ~ "'")
+         | regex_replace('(?m)^(\s*)sandbox_image = "[^"]*"', '\1sandbox_image = "' ~ kubernetes_sandbox_image ~ '"') }}
     mode: "0644"
   register: containerd_config
 

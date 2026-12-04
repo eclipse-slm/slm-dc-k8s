@@ -12,14 +12,10 @@
 - name: Configure networking
   include_tasks: k8s_master/030_configure_networking.yml
 
-# TODO: Check if taint exists with something like `kubectl describe nodes`
-# instead of using kubernetes_init_stat.stat.exists check.
-# Kubernetes 1.24 sets the taints 'master' and 'control-plane', newer versions only 'control-plane'
+# kubeadm sets the taint 'node-role.kubernetes.io/control-plane' on the masters (Kubernetes >= 1.25 no longer sets
+# 'node-role.kubernetes.io/master'). Only after the first initialisation (kubernetes_init_stat from install.yml).
 - name: Allow pods on master node (if configured).
-  command: "kubectl taint nodes --all {{ item }}-"
-  loop:
-    - node-role.kubernetes.io/master
-    - node-role.kubernetes.io/control-plane
+  ansible.builtin.command: "kubectl taint nodes --all node-role.kubernetes.io/control-plane:NoSchedule-"
   register: taint_result
   failed_when:
     - taint_result.rc != 0
@@ -28,17 +24,3 @@
   when:
     - kubernetes_allow_pods_on_master | bool
     - not kubernetes_init_stat.stat.exists
-
-- name: Check if Kubernetes Dashboard UI service already exists.
-  shell: kubectl get services --all-namespaces | grep -q kubernetes-dashboard
-  changed_when: false
-  failed_when: false
-  register: kubernetes_dashboard_service
-  when: kubernetes_enable_web_ui | bool
-
-- name: Enable the Kubernetes Web Dashboard UI (if configured).
-  command: "kubectl create -f {{ kubernetes_web_ui_manifest_file }}"
-  when:
-    - kubernetes_enable_web_ui | bool
-    - kubernetes_dashboard_service is defined
-    - kubernetes_dashboard_service.rc | default(0) != 0
