@@ -40,7 +40,7 @@ kubernetes_config_kubelet_configuration:
 # local API endpoint address
 kubernetes_apiserver_advertise_address: ''
 # use jinja to create yaml list of all api-Server hosts
-control_plane_endpoints: "[{% for host in groups['k8s_master'] %}'https://{{ hostvars[host].ansible_default_ipv4.address }}:2379'{% if not loop.last %},{% endif %}{% endfor %}]"
+control_plane_endpoints: "[{% for host in groups['k8s_master'] %}'https://{{ hostvars[host]['ansible_facts']['default_ipv4']['address'] }}:2379'{% if not loop.last %},{% endif %}{% endfor %}]"
 
 ### INIT/JOIN ##########################################################################################################
 
@@ -60,7 +60,7 @@ kubernetes_config_cluster_configuration:
   kubernetesVersion: "{{ kubernetes_version_kubeadm }}"
   imageRepository: "{{ kubernetes_image_repository }}"
   clusterName: "{{ kubeadm_config_cluster_initial_name }}"
-  controlPlaneEndpoint: "{{ hostvars[groups['haproxy'][0]]['ansible_default_ipv4']['address'] }}:6443"
+  controlPlaneEndpoint: "{{ hostvars[groups['haproxy'][0]]['ansible_facts']['default_ipv4']['address'] }}:6443"
 #  etcd:
 #    external:
 #      endpoints: "{{ control_plane_endpoints | from_yaml | list }}"
@@ -69,14 +69,14 @@ kubernetes_config_cluster_configuration:
 #      keyFile: /etc/etcd/https/kube-apiserver-etcd-client.key
   apiServer:
     certSANs:
-      - "{{ hostvars[groups['haproxy'][0]]['ansible_default_ipv4']['address'] }}"
+      - "{{ hostvars[groups['haproxy'][0]]['ansible_facts']['default_ipv4']['address'] }}"
 
 # main INIT config skeleton
 kubernetes_config_init_configuration:
   nodeRegistration:
     criSocket: "{{ kubernetes_cri_socket }}"
   localAPIEndpoint:
-    advertiseAddress: "{{ kubernetes_apiserver_advertise_address | default(ansible_default_ipv4.address, true) }}"
+    advertiseAddress: "{{ kubernetes_apiserver_advertise_address | default(ansible_facts['default_ipv4']['address'], true) }}"
     bindPort: 6443
 # if you use the next lines, remove the command line argument below
 # nodeRegistration:
@@ -96,7 +96,7 @@ keepalived_interface:       ens192
 keepalived_router_id:       51
 keepalived_priority:        101
 keepalived_auth_pass:       42
-keepalived_apiserver_vip:   "{{ ansible_default_ipv4.address }}"
+keepalived_apiserver_vip:   "{{ ansible_facts['default_ipv4']['address'] }}"
 keepalived_dest_port:       6443
 
 ### helm: see defaults/main.yml (helm_version) #################################################################

@@ -1,5 +1,5 @@
 - set_fact:
-    scale_down_node_names: "{{ scale_down_node_names | default ([]) + [ hostvars[item].ansible_hostname | lower ] }}"
+    scale_down_node_names: "{{ scale_down_node_names | default ([]) + [ hostvars[item]['ansible_facts']['hostname'] | lower ] }}"
   loop: "{{ groups['scale_target'] }}"
 
 - name: Cordon node(s)

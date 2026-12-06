@@ -3,14 +3,14 @@
 - name: Check that the distribution is supported
   ansible.builtin.assert:
     that:
-      - ansible_distribution == 'Ubuntu'
+      - ansible_facts['distribution'] == 'Ubuntu'
     fail_msg: >-
-      Unsupported distribution '{{ ansible_distribution }} {{ ansible_distribution_version }}' on {{ inventory_hostname }}:
+      Unsupported distribution '{{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}' on {{ inventory_hostname }}:
       the Kubernetes installation only supports Ubuntu (22.04, 24.04).
     quiet: true
 
 - name: Include OS-specific variables.
-  include_vars: "{{ ansible_os_family }}.yml"
+  include_vars: "{{ ansible_facts['os_family'] }}.yml"
 
 - name: Include Ubuntu Install Tasks
   ansible.builtin.include_tasks: dist-specific/ubuntu_install.yml
