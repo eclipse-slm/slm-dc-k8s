@@ -15,5 +15,5 @@
   changed_when: no
 - name: Disable swap
   command: /sbin/swapoff -a
-  when: swapon.stdout
+  when: swapon.stdout | length > 0
   ignore_errors: "{{ ansible_check_mode }}"

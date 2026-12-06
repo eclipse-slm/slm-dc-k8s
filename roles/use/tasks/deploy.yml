@@ -1,7 +1,7 @@
 ---
 - name: "Check required variables"
   assert:
-    that: "item.name in vars"
+    that: "query('ansible.builtin.varnames', '^' ~ item.name ~ '$') | length > 0"
     fail_msg: "Missing variable '{{ item.name }}': {{ item.description }}"
   with_items:
     - { name: "service_id",             description: "Id of the service instance that will be deployed." }
