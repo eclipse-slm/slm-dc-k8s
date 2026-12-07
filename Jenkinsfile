@@ -8,22 +8,6 @@ def testImageRepository = "ghcr.io/eclipse-slm/ansible-ee-k8s"
 def testImage = env.MOLECULE_TEST_IMAGE ?: "${testImageRepository}:${env.TAG_NAME ?: 'main'}-molecule"
 
 def scenarios = [
-//     "ubuntu1804" : [
-//             ["setup",   "install"],
-//             ["setup",   "scaleup"],
-//             ["setup",   "scaledown"],
-//             ["use",     "deploy"],
-//             ["use",     "undeploy"],
-//             ["setup",   "uninstall"],
-//     ],
-//     "ubuntu2004": [
-//             ["setup",   "install"],
-//             ["setup",   "scaleup"],
-//             ["setup",   "scaledown"],
-//             ["use",     "deploy"],
-//             ["use",     "undeploy"],
-//             ["setup",   "uninstall"],
-//     ],
     "ubuntu2204" : [
             ["setup",   "install"],
             ["setup",   "scaleup"],
@@ -31,23 +15,7 @@ def scenarios = [
             ["use",     "deploy"],
             ["use",     "undeploy"],
             ["setup",   "uninstall"],
-    ],
-//     "centos7" : [
-//             ["setup",   "install"],
-//             ["setup",   "scaleup"],
-//             ["setup",   "scaledown"],
-//             ["use",     "deploy"],
-//             ["use",     "undeploy"],
-//             ["setup",   "uninstall"],
-//     ],
-//     "centos8" : [
-//             ["setup",   "install"],
-//             ["setup",   "scaleup"],
-//             ["setup",   "scaledown"],
-//             ["use",     "deploy"],
-//             ["use",     "undeploy"],
-//             ["setup",   "uninstall"],
-//     ]
+    ]
 ]
 
 parallel_stages = [:]
