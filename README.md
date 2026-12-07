@@ -21,7 +21,7 @@ The first host of `k8s_master` initialises the cluster; the first host of `hapro
 - **INSTALL** (`install.yml`, role `setup`), on Ubuntu 22.04 / 24.04 only (other distributions fail early with a clear
   message; the hosts must use cgroup v2; molecule scenario: Ubuntu 22.04):
   - masters and workers: Docker with the role `docker`
-    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.7), kernel
+    ([eclipse-slm/slm-ansible-role-docker](https://github.com/eclipse-slm/slm-ansible-role-docker) 1.0.11), kernel
     modules `overlay` and `br_netfilter`, sysctl settings, swap disabled, `kubelet`, `kubeadm`, `kubectl` 1.36
     (`kubernetes_version`, latest patch release) from the apt repository `pkgs.k8s.io`; container runtime is containerd
     (package `containerd.io` 2.x from the Docker role; `/etc/containerd/config.toml` is rewritten from
