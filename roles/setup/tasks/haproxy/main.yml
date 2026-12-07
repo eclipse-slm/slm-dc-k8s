@@ -24,7 +24,7 @@
   template:
     src: haproxy/kubeadm_haproxy_conf.j2
     dest: /etc/haproxy/haproxy.cfg
-    mode: 0644
+    mode: "0644"
 
 #- name: Populate haproxy configuration
 #  blockinfile:

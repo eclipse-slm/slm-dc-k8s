@@ -17,9 +17,7 @@ galaxy_info:
 #        - 8
     - name: Ubuntu
       versions:
-        - 18.04
-        - 20.04
-#        - 21.10
         - 22.04
+        - 24.04
 
   galaxy_tags: [kubernetes, deploy, undeploy]

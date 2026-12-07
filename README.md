@@ -242,7 +242,7 @@ cgroups). Approach and limits: `ee/README.md` (section *Molecule tests*) in
 |---|---|---|
 | Ubuntu 24.04 | – (supported, no scenario yet) | – |
 | Ubuntu 22.04 | ✓ template `ubuntu-22-04` | – |
-| Ubuntu 18.04, 20.04, CentOS 7, 8 | – (commented out in the `Jenkinsfile`; not supported by the capability) | – |
+| Ubuntu 18.04, 20.04, CentOS 7, 8 | – (not supported: system Python < 3.9; scenarios removed from the `Jenkinsfile`) | – |
 
 ## Compatibility
 
