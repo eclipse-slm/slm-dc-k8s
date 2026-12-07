@@ -36,7 +36,7 @@ spec:
               value: rootPass
             - name: MARIADB_USER
               value: myuser
-          image: mariadb:10.6.4
+          image: mariadb:11.8.9
           name: mariadb-service
           ports:
             - containerPort: 3306
