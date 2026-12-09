@@ -48,10 +48,18 @@
     mode: "0644"
 
 ### Enable and Postinstall
-- name: Ensure kubelet is started and enabled at boot.
+- name: Check if the node is already part of a cluster
+  stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubernetes_kubelet_conf_stat
+
+# Without a configuration the kubelet (>= 1.3x) runs in standalone mode and listens on port 10250, so the preflight
+# check of "kubeadm init" / "kubeadm join" fails (Port-10250 is in use). kubeadm starts the kubelet itself; until then it
+# stays stopped. On a node that is already part of a cluster it keeps running.
+- name: Ensure kubelet is enabled at boot (started by kubeadm init/join)
   service:
     name: kubelet
-    state: started
+    state: "{{ 'started' if kubernetes_kubelet_conf_stat.stat.exists else 'stopped' }}"
     enabled: true
 
 - name: Pre-pull kubernetes images
