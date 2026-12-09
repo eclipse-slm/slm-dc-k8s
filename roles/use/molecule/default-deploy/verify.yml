@@ -1,17 +1,102 @@
 ---
-# This is an example playbook to execute Ansible tests.
+# Checks from localhost of the execution environment (kubernetes.core and the kubernetes Python package are part of
+# it): nothing is installed on the cluster nodes.
+- name: Verify - SLM job variables
+  ansible.builtin.import_playbook: slm-job.yml
 
-- name: Verify
-  hosts: k8s_master[0]
+- name: Verify - Deploy
+  hosts: localhost
+  connection: local
   gather_facts: false
-  become: yes
-  run_once: yes
+  vars:
+    kubeconfig: "{{ slm_secrets.params.kubernetes_kubeconfig | from_yaml }}"
   tasks:
-    - name: Include vars file
-      include_vars:
-        file: ./vars/main.yml
+    - name: Get namespace
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ service_id }}"
+        kubeconfig: "{{ kubeconfig }}"
+      register: ns_info
 
-    - name: "Include setup - install"
-      include_role:
-        name: "use"
-        tasks_from: verify-deploy.yml
+    - name: Check namespace
+      ansible.builtin.assert:
+        that: ns_info.resources | length == 1
+
+    - name: Wait until the MariaDB deployment is available
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        name: mariadb-service
+        namespace: "{{ service_id }}"
+        kubeconfig: "{{ kubeconfig }}"
+        wait: true
+        wait_condition:
+          type: Available
+          status: "True"
+        wait_timeout: 600
+      register: deployment_info
+
+    - name: Check deployment
+      ansible.builtin.assert:
+        that:
+          - deployment_info.resources | length == 1
+          - deployment_info.resources[0].status.availableReplicas | default(0) == 1
+
+    - name: Get service
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Service
+        name: mariadb-service
+        namespace: "{{ service_id }}"
+        kubeconfig: "{{ kubeconfig }}"
+      register: service_info
+
+    - name: Check service
+      ansible.builtin.assert:
+        that: service_info.resources | length == 1
+
+    - name: Get PVC
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        name: mariadb-data
+        namespace: "{{ service_id }}"
+        kubeconfig: "{{ kubeconfig }}"
+      register: pvc_info
+
+    - name: Check PVC
+      ansible.builtin.assert:
+        that: pvc_info.resources | length == 1
+
+    - name: Get the running MariaDB pod
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ service_id }}"
+        label_selectors:
+          - app=mariadb-service
+        field_selectors:
+          - status.phase=Running
+        kubeconfig: "{{ kubeconfig }}"
+      register: pod_info
+
+    - name: Check pod
+      ansible.builtin.assert:
+        that: pod_info.resources | length == 1
+
+    - name: Log in to MariaDB with the user of the manifest
+      kubernetes.core.k8s_exec:
+        namespace: "{{ service_id }}"
+        pod: "{{ pod_info.resources[0].metadata.name }}"
+        container: mariadb-service
+        command: mariadb -h 127.0.0.1 -u myuser -ppassword123 myuser -e "SELECT VERSION()"
+        kubeconfig: "{{ kubeconfig }}"
+      register: login
+      until: login is succeeded and login.rc | default(1) == 0
+      retries: 30
+      delay: 5
+
+    - name: Check MariaDB version
+      ansible.builtin.assert:
+        that: "'11.8' in login.stdout"

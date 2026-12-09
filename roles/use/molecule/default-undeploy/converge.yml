@@ -1,16 +1,8 @@
 ---
-- name: Converge
-  hosts: k8s_master[0]
-  gather_facts: no
+# Runs undeploy.yml of the capability like the SLM ansible_service, with the same manifest as the deploy scenario
+# (runs after it on the same cluster).
+- name: Converge - SLM job variables
+  ansible.builtin.import_playbook: ../default-deploy/slm-job.yml
 
-  become: yes
-  run_once: yes
-  tasks:
-    - name: Include vars file
-      include_vars:
-        file: ./vars/main.yml
-
-    - name: Include use - undeploy
-      include_role:
-        name: use
-        tasks_from: undeploy.yml
+- name: Converge - Undeploy
+  ansible.builtin.import_playbook: ../../../../undeploy.yml

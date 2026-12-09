@@ -1,17 +1,50 @@
 ---
-# This is an example playbook to execute Ansible tests.
+# Checks from localhost of the execution environment (kubernetes.core and the kubernetes Python package are part of
+# it): nothing is installed on the cluster nodes. undeploy.yml deletes the resources of the manifest; the namespace
+# itself stays.
+- name: Verify - SLM job variables
+  ansible.builtin.import_playbook: ../default-deploy/slm-job.yml
 
-- name: Verify
-  hosts: k8s_master[0]
+- name: Verify - Undeploy
+  hosts: localhost
+  connection: local
   gather_facts: false
-  become: yes
-  run_once: yes
+  vars:
+    kubeconfig: "{{ slm_secrets.params.kubernetes_kubeconfig | from_yaml }}"
   tasks:
-    - name: Include vars file
-      include_vars:
-        file: ./vars/main.yml
+    - name: Get the resources of the manifest
+      kubernetes.core.k8s_info:
+        api_version: "{{ item.api_version }}"
+        kind: "{{ item.kind }}"
+        name: "{{ item.name }}"
+        namespace: "{{ service_id }}"
+        kubeconfig: "{{ kubeconfig }}"
+      loop:
+        - { api_version: apps/v1, kind: Deployment, name: mariadb-service }
+        - { api_version: v1, kind: Service, name: mariadb-service }
+        - { api_version: v1, kind: PersistentVolumeClaim, name: mariadb-data }
+      register: resource_info
+      until: resource_info.resources | length == 0
+      retries: 60
+      delay: 5
 
-    - name: "Include setup - install"
-      include_role:
-        name: "use"
-        tasks_from: verify-undeploy.yml
+    - name: Check that the resources are gone
+      ansible.builtin.assert:
+        that: item.resources | length == 0
+        fail_msg: "{{ item.item.kind }} {{ item.item.name }} still exists"
+      loop: "{{ resource_info.results }}"
+      loop_control:
+        label: "{{ item.item.kind }}/{{ item.item.name }}"
+
+    - name: Get the pods of the service
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ service_id }}"
+        label_selectors:
+          - app=mariadb-service
+        kubeconfig: "{{ kubeconfig }}"
+      register: pod_info
+      until: pod_info.resources | length == 0
+      retries: 60
+      delay: 5

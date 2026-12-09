@@ -1,0 +1,31 @@
+---
+# Shared by the deploy and undeploy scenarios (converge and verify): provides on localhost the variables the SLM
+# ansible_service passes to deploy.yml / undeploy.yml (playbook contract 1.0, see the header of deploy.yml). The
+# kubeconfig of the test cluster is handed over as slm_secrets.params.kubernetes_kubeconfig; no Vault is involved.
+- name: SLM job - Read the kubeconfig of the cluster
+  hosts: k8s_master[0]
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read /etc/kubernetes/admin.conf
+      ansible.builtin.slurp:
+        src: /etc/kubernetes/admin.conf
+      register: admin_conf
+      no_log: true
+
+- name: SLM job - Set the job variables
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Set service_id and manifest_file
+      ansible.builtin.set_fact:
+        service_id: 1d7905ad-b3f7-49fb-b8a2-e0b697be8da7
+        manifest_file: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../default-deploy/files/mariadb.yaml') }}"
+
+    - name: Pass the kubeconfig as slm_secrets.params.kubernetes_kubeconfig
+      ansible.builtin.set_fact:
+        slm_secrets:
+          params:
+            kubernetes_kubeconfig: "{{ hostvars[groups['k8s_master'][0]].admin_conf.content | b64decode }}"
+      no_log: true
