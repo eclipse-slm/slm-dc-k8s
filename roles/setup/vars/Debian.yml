@@ -78,6 +78,9 @@ kubernetes_config_init_configuration:
   localAPIEndpoint:
     advertiseAddress: "{{ kubernetes_apiserver_advertise_address | default(ansible_facts['default_ipv4']['address'], true) }}"
     bindPort: 6443
+  # Small nodes (2 vCPU) need minutes until etcd and kube-apiserver answer; the kubeadm defaults (4m health check,
+  # 1m API calls) let "kubeadm init" fail although the control plane comes up shortly after
+  timeouts: "{{ kubernetes_kubeadm_timeouts }}"
 # if you use the next lines, remove the command line argument below
 # nodeRegistration:
 #    ignorePreflightErrors:

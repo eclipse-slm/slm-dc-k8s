@@ -90,3 +90,7 @@
   loop:
     - '~/.kube'
     - '/etc/kubernetes'
+    # left behind when kubeadm reset was skipped or failed (e.g. after a failed kubeadm init); a later kubeadm init
+    # fails on them (kubelet starts with the old state, etcd data directory not empty)
+    - '/var/lib/kubelet'
+    - '/var/lib/etcd'
