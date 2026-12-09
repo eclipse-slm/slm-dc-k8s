@@ -1,0 +1,64 @@
+# Test service of the deploy/undeploy scenarios: passed as manifest_file (one multi-document manifest, as the SLM
+# passes the manifest of a Kubernetes service offering). The PVC is not mounted: the test cluster has no storage class.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mariadb-data
+  labels:
+    app: mariadb-service
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mariadb-service
+  labels:
+    app: mariadb-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mariadb-service
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: mariadb-service
+    spec:
+      containers:
+        - name: mariadb-service
+          image: mariadb:11.8.9
+          env:
+            - name: MARIADB_ALLOW_EMPTY_ROOT_PASSWORD
+              value: "no"
+            - name: MARIADB_DATABASE
+              value: myuser
+            - name: MARIADB_PASSWORD
+              value: password123
+            - name: MARIADB_ROOT_PASSWORD
+              value: rootPass
+            - name: MARIADB_USER
+              value: myuser
+          ports:
+            - containerPort: 3306
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mariadb-service
+  labels:
+    app: mariadb-service
+spec:
+  ports:
+    - name: "4406"
+      port: 4406
+      targetPort: 3306
+  selector:
+    app: mariadb-service
