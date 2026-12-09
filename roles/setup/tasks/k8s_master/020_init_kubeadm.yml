@@ -9,20 +9,25 @@
   command: >
     kubeadm init
     --config {{ kubernetes_kubeadm_kubelet_config_file_path }}
+    {{ ('--ignore-preflight-errors=' ~ kubernetes_ignore_preflight_errors) if kubernetes_ignore_preflight_errors is defined else '' }}
     {{ kubernetes_kubeadm_init_extra_opts }}
   register: kubeadmin_init
   no_log: true  # the output contains the join command with token
-  when: (not kubernetes_init_stat.stat.exists) and (kubernetes_ignore_preflight_errors is not defined)
+  failed_when: false
+  when: not kubernetes_init_stat.stat.exists
 
-- name: Initialize Kubernetes master with kubeadm init and ignore_preflight_errors
-  command: >
-    kubeadm init
-    --config {{ kubernetes_kubeadm_kubelet_config_file_path }}
-    --ignore-preflight-errors={{ kubernetes_ignore_preflight_errors }}
-    {{ kubernetes_kubeadm_init_extra_opts }}
-  register: kubeadmin_init
-  no_log: true  # the output contains the join command with token
-  when: (not kubernetes_init_stat.stat.exists) and (kubernetes_ignore_preflight_errors is defined)
+# Shows why kubeadm init failed; the bootstrap token, the CA cert hash and the certificate key are masked
+- name: Fail with the output of kubeadm init
+  ansible.builtin.fail:
+    msg: "kubeadm init failed (rc {{ kubeadmin_init.rc }}): {{ kubeadm_init_output_masked }}"
+  vars:
+    kubeadm_init_output_masked: >-
+      {{ ((kubeadmin_init.stdout | default('')) ~ ' ' ~ (kubeadmin_init.stderr | default('')))
+         | regex_replace('(--token|--discovery-token-ca-cert-hash|--certificate-key)\\s+\\S+', '\\1 <masked>')
+         | regex_replace('(Using token:|Using certificate key:)\\s*\\S+', '\\1 <masked>') }}
+  when:
+    - not kubernetes_init_stat.stat.exists
+    - kubeadmin_init.rc | default(0) != 0
 
 - name: Ensure .kube directory exists.
   file:
